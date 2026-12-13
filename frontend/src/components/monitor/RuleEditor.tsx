@@ -111,6 +111,18 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
     queryKey: QK.screenerStrategies(assetType),
     queryFn: () => api.screenerStrategies(assetType),
   })
+  const lifecycle = useQuery({
+    queryKey: QK.researchLifecycle,
+    queryFn: api.researchLifecycle,
+    enabled: draft.type === 'strategy',
+  })
+  const verifiedStrategyIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of lifecycle.data?.strategies ?? []) {
+      if (item.state === 'verified') ids.add(item.strategy_id)
+    }
+    return ids
+  }, [lifecycle.data])
   const [error, setError] = useState('')
   const [symbolQuery, setSymbolQuery] = useState('')
   const isGroupScope = draft.scope === 'watchlist_group'
@@ -185,6 +197,7 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
       }
       if (d.type === 'strategy') {
         if (!d.strategy_id) throw new Error('策略监控必须选择一个策略')
+        if (!verifiedStrategyIds.has(d.strategy_id)) throw new Error('只能绑定已验证策略')
         if (!d.notify_events?.length) throw new Error('至少选择一个通知事件')
         for (const [label, value] of [['最低分', d.score_min], ['最高分', d.score_max]] as const) {
           if (value != null && (!Number.isFinite(value) || value < 0 || value > 100)) {
@@ -1211,6 +1224,7 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
             </div>
           </div>
 
+          <p className="text-[11px] text-muted">只能绑定策略状态为已验证的策略。研究中的策略不可选。</p>
           <div className="grid max-h-56 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
             {strategies.isLoading ? (
               <div className="col-span-full py-8 text-center text-xs text-muted">正在加载策略...</div>
@@ -1222,13 +1236,24 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
               const summary = strategy.tags?.length
                 ? strategy.tags.slice(0, 3).join(' · ')
                 : (strategy.description || strategy.id)
+              const verified = lifecycle.isSuccess && verifiedStrategyIds.has(strategy.id)
+              const lockReason = !lifecycle.isSuccess
+                ? '正在确认策略状态'
+                : '未验证，不能绑定监控'
               return (
                 <button
                   key={strategy.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setDraft(d => ({ ...d, strategy_id: strategy.id }))}
-                  className={`flex min-h-14 min-w-0 items-start gap-2 rounded-btn border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  disabled={!verified}
+                  title={verified ? undefined : lockReason}
+                  onClick={() => {
+                    if (!verified) return
+                    setDraft(d => ({ ...d, strategy_id: strategy.id }))
+                  }}
+                  className={`flex min-h-14 min-w-0 items-start gap-2 rounded-btn border px-3 py-2 text-left transition-colors ${
+                    verified ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
+                  } ${
                     active
                       ? 'border-accent/45 bg-accent/10'
                       : 'border-border bg-base hover:border-accent/25 hover:bg-elevated/50'
@@ -1240,6 +1265,9 @@ export function RuleEditor({ rule, preset, simple, onClose, onSaved }: Props) {
                       <span className="truncate text-xs font-medium text-foreground">{strategy.name}</span>
                     </span>
                     <span className="mt-1 block truncate text-[10px] text-muted" title={summary}>{summary}</span>
+                    {!verified && (
+                      <span className="mt-0.5 block truncate text-[10px] text-amber-500/90">{lockReason}</span>
+                    )}
                   </span>
                   <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
                     active ? 'border-accent bg-accent text-white' : 'border-border text-transparent'

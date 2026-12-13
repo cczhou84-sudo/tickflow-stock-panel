@@ -69,6 +69,26 @@ async def run_now(request: Request) -> dict:
             job_store.succeed(job_id, result)
             invalidate_storage_cache()
             repo.refresh_cache()  # 刷新 Polars 缓存
+            # 数据任务已经成功。研究放在线程池里跑, 失败不能把这次同步改成失败。
+            data_dir = repo.store.data_dir
+            engine = getattr(request.app.state, "strategy_engine", None)
+            pipeline_result = result if isinstance(result, dict) else {}
+
+            def _research() -> None:
+                from app.research.hook import maybe_start_cn_research
+
+                maybe_start_cn_research(
+                    data_dir=data_dir,
+                    repo=repo,
+                    strategy_engine=engine,
+                    trigger="manual",
+                    pipeline_result=pipeline_result,
+                )
+
+            try:
+                await loop.run_in_executor(_long_task_executor, _research)
+            except Exception:
+                logger.exception("research after manual pipeline failed")
         except JobCancelledError:
             # 已被 reap/手动取消终止: job 状态已由 terminate() 写为 failed,
             # 拉取线程在分块回调处自行退出, 这里无需(也无法)再写状态。

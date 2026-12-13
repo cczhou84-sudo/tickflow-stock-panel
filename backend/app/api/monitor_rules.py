@@ -280,6 +280,10 @@ def save_rule(req: RuleModel, request: Request):
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+        from app.research.lifecycle import is_verified
+
+        if not is_verified(_data_dir(request), str(rule.get("strategy_id") or "")):
+            raise HTTPException(status_code=400, detail="监控规则只能绑定已验证策略, 研究中的策略不能绑定")
     # 编辑现有规则时, 保留原 created_at (避免按时间排序时位置跳动)
     existing = monitor_rules.load_one(_data_dir(request), rule["id"])
     if existing and existing.get("created_at"):
@@ -412,8 +416,12 @@ def seed_demo_rules(request: Request):
         monitor_rules.save_one(_data_dir(request), rule)
         created.append(rule_id)
         i += 1
-    # 策略类型规则
+    # 策略类型规则只绑定已验证策略。未验证的不写入。
+    from app.research.lifecycle import is_verified
+
     for sr in _DEMO_STRATEGY_RULES:
+        if not is_verified(_data_dir(request), sr["strategy_id"]):
+            continue
         rule_id = f"demo_{ts}_{i}"
         rule = _demo_rule(
             rule_id, sr["name"], "strategy", "all", [], [], "and", 3600, "info",

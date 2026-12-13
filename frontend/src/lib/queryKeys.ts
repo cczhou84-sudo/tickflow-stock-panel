@@ -65,6 +65,9 @@ export const QK = {
 
   // Data / Pipeline
   dataStatus:           ['data-status'] as const,
+  researchPipelines:    ['research-pipelines'] as const,
+  researchPipeline:     (id: string) => ['research-pipeline', id] as const,
+  researchLifecycle:    ['research-lifecycle'] as const,
   pipelineJobs:         ['pipeline-jobs'] as const,
   pipelineJob:          (id: string) => ['pipeline-job', id] as const,
   extData:              ['ext-data'] as const,

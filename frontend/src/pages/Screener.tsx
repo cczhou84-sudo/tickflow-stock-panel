@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { ScanSearch, Clock, TrendingUp, Star, Filter, Layers, Network, Sparkles, RefreshCw, Settings2, Store, RotateCcw, X } from 'lucide-react'
-import { api, genRuleId, type ScreenerStrategy, type ScreenerResult } from '@/lib/api'
+import { api, genRuleId, type ResearchLifecycleItem, type ScreenerStrategy, type ScreenerResult } from '@/lib/api'
 import { DEFAULT_STRATEGY_NOTIFY_EVENTS } from '@/lib/strategyMonitorEvents'
 import { toast } from '@/components/Toast'
 import { useDataStatus, usePreferences, useCapabilities, useQuoteStatus } from '@/lib/useSharedQueries'
@@ -143,6 +143,16 @@ export function Screener() {
     queryKey: QK.screenerStrategies(`${assetType}:${market}`),
     queryFn: () => api.screenerStrategies(undefined, market),
   })
+  const lifecycle = useQuery({
+    queryKey: QK.researchLifecycle,
+    queryFn: api.researchLifecycle,
+    staleTime: 30_000,
+  })
+  const lifecycleById = useMemo(() => {
+    const map = new Map<string, ResearchLifecycleItem>()
+    for (const item of lifecycle.data?.strategies ?? []) map.set(item.strategy_id, item)
+    return map
+  }, [lifecycle.data])
 
   // 卡片首屏只读取轻量摘要；明细在点击策略或“全部”时按需加载。
   // 摘要/明细缓存端点新增 market 维度: 切市场后 queryKey 变化自动失效并重取,
@@ -762,6 +772,13 @@ export function Screener() {
                   onSettings={() => setSettingsStrategyId(s.id)}
                   monitored={strategyMonitorMap.has(s.id)}
                   onToggleMonitor={() => toggleStrategyMonitor(s.id, s.name)}
+                  lifecycleLabel={lifecycle.isSuccess ? (lifecycleById.get(s.id)?.label ?? '研究中') : undefined}
+                  lifecycleState={lifecycle.isSuccess ? (lifecycleById.get(s.id)?.state ?? 'researching') : undefined}
+                  lifecycleTitle={lifecycle.isSuccess
+                    ? (lifecycleById.get(s.id)?.state === 'live_candidate'
+                      ? '实盘候选（预留，不可执行）'
+                      : (lifecycleById.get(s.id)?.display ?? '研究中'))
+                    : undefined}
                 />
               )
             })}
