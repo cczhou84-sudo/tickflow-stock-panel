@@ -811,12 +811,12 @@ def _push_phase_change_alert(data_dir) -> None:
     logger.info("phase change alert: %s (severity=%s)", msg, severity)
 
 
-def _run_tracked(fn, job_label: str) -> bool:
+def _run_tracked(fn, job_label: str) -> dict | None:
     """调度触发时包装 JobStore 跟踪，确保同步历史有记录。
 
     单飞: 若已有活跃(pending∨running)任务(手动同步中), 本次调度直接跳过, 不并发。
     重任务执行槽: 再挡一层僵尸并发(reap 后线程仍活时不得并行写 parquet)。
-    返回 True 仅表示任务已成功并且执行槽已释放。
+    成功时返回任务结果；跳过或失败时返回 None。
     """
     from app.services.pipeline_jobs import JobCancelledError, job_store, release_run_slot, try_acquire_run_slot
 
@@ -833,12 +833,12 @@ def _run_tracked(fn, job_label: str) -> bool:
                  skip_log: bool = False) -> None:
         job_store.progress(job_id, stage, pct, msg, stage_pct=stage_pct, skip_log=skip_log)
 
-    succeeded = False
+    succeeded_result: dict | None = None
     try:
         job_store.start(job_id)
         result = fn(on_progress=progress)
         job_store.succeed(job_id, result)
-        succeeded = True
+        succeeded_result = result if isinstance(result, dict) else {"ok": True}
         logger.info("scheduled %s completed: job_id=%s", job_label, job_id)
     except JobCancelledError:
         # 已由 terminate() 标记失败(卡死/手动取消), 拉取线程在分块回调处自行退出
@@ -848,20 +848,45 @@ def _run_tracked(fn, job_label: str) -> bool:
         job_store.fail(job_id, f"scheduled {job_label} failed")
     finally:
         release_run_slot(job_id)
-    return succeeded
+    return succeeded_result
 
 
 def _scheduled_pipeline_task(pipeline_fn) -> None:
-    """Run weekly mining only after the tracked daily pipeline has fully succeeded."""
-    if not _run_tracked(pipeline_fn, "daily_pipeline"):
+    """数据管道成功后才启动研究，再跑每周挖掘。研究失败不改变数据任务的成功状态。"""
+    result = _run_tracked(pipeline_fn, "daily_pipeline")
+    if not result:
         return
+    # 布尔真值只表示旧测试里的成功占位；研究步骤要等带结果的数据任务。
+    if isinstance(result, dict):
+        _start_research_after_pipeline(result)
     try:
         from app.services.mining_schedule import run_weekly_mining
 
-        result = run_weekly_mining(_get_app_state())
-        logger.info("scheduled mining result: %s", result)
+        mining = run_weekly_mining(_get_app_state())
+        logger.info("scheduled mining result: %s", mining)
     except Exception:
         logger.exception("scheduled mining enqueue failed; daily pipeline remains succeeded")
+
+
+def _start_research_after_pipeline(result: dict) -> None:
+    """研究从已发布的数据快照开始，不单独挂在 15:30 时钟上。"""
+    try:
+        from app.config import settings
+        from app.research.hook import maybe_start_cn_research
+
+        app_state = _get_app_state()
+        repo = getattr(app_state, "repo", None) if app_state else None
+        engine = getattr(app_state, "strategy_engine", None) if app_state else None
+        data_dir = repo.store.data_dir if repo is not None else settings.data_dir
+        maybe_start_cn_research(
+            data_dir=data_dir,
+            repo=repo,
+            strategy_engine=engine,
+            trigger="schedule",
+            pipeline_result=result,
+        )
+    except Exception:
+        logger.exception("scheduled research failed; daily pipeline remains succeeded")
 
 
 # ================================================================

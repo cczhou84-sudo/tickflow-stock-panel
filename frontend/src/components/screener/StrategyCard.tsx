@@ -56,6 +56,26 @@ const CARD_STYLES: Record<CardSize, {
 
 export { CARD_STYLES }
 
+function lifecycleClass(state?: string): string {
+  if (state === 'verified') return 'text-accent border-accent/40'
+  if (state === 'live_candidate') return 'text-amber-500 border-amber-500/40'
+  if (state === 'paper') return 'text-sky-400 border-sky-400/40'
+  if (state === 'disabled') return 'text-muted border-border line-through'
+  return 'text-secondary border-border'
+}
+
+function LifecycleMark({ label, state, title }: { label?: string; state?: string; title?: string }) {
+  if (!label) return null
+  return (
+    <span
+      title={title || label}
+      className={`text-[9px] px-1 py-px rounded border font-medium leading-tight shrink-0 ${lifecycleClass(state)}`}
+    >
+      {label}
+    </span>
+  )
+}
+
 /** 获取卡片容器的 flex-wrap gap 样式 */
 export function cardWrapCls(size: CardSize): string {
   return `flex flex-wrap ${CARD_STYLES[size].wrap}`
@@ -92,12 +112,17 @@ interface StrategyCardProps {
   monitored?: boolean
   /** 切换策略监控 (点击 RadioTower 图标) */
   onToggleMonitor?: () => void
+  /** 策略生命周期。未加载时不显示。 */
+  lifecycleLabel?: string
+  lifecycleState?: string
+  lifecycleTitle?: string
 }
 
 export function StrategyCard({
   name, description, source, active, count, expiredCount,
   loading, cardSize,
   onRun, disabled, onSettings, monitored, onToggleMonitor,
+  lifecycleLabel, lifecycleState, lifecycleTitle,
 }: StrategyCardProps) {
   const cs = CARD_STYLES[cardSize]
   const activeCls = active
@@ -125,6 +150,7 @@ export function StrategyCard({
             className="flex flex-col items-start cursor-pointer disabled:opacity-50 disabled:cursor-wait w-full">
             <div className="flex items-center gap-1.5 max-w-full">
               <span className={`text-[9px] px-1 py-px rounded border font-medium leading-tight shrink-0 ${badgeCls}`}>{srcLabel}</span>
+              <LifecycleMark label={lifecycleLabel} state={lifecycleState} title={lifecycleTitle} />
               <span className="text-xs font-medium truncate text-foreground">{name}</span>
             </div>
             {description && (
@@ -164,6 +190,7 @@ export function StrategyCard({
             className="flex flex-col items-start cursor-pointer disabled:opacity-50 disabled:cursor-wait min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className={`text-[9px] px-1 py-px rounded border font-medium leading-tight shrink-0 ${badgeCls}`}>{srcLabel}</span>
+              <LifecycleMark label={lifecycleLabel} state={lifecycleState} title={lifecycleTitle} />
               <span className="text-xs font-medium truncate text-foreground">{name}</span>
               {count != null && !loading && (
                 <span className={`text-xs font-mono font-bold tabular-nums shrink-0 ${countCls}`}>{count}</span>
@@ -197,6 +224,7 @@ export function StrategyCard({
           <button onClick={onRun} disabled={disabled}
             className="flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
             <span className="text-[8px] px-0.5 rounded bg-secondary/10 text-muted border border-border font-medium leading-tight">{srcLabel}</span>
+            <LifecycleMark label={lifecycleLabel} state={lifecycleState} title={lifecycleTitle} />
             <span className="text-[10px] font-medium whitespace-nowrap text-foreground">{name}</span>
             {count != null && !loading && (
               <span className={`text-xs font-mono font-bold tabular-nums ${countCls}`}>{count}</span>

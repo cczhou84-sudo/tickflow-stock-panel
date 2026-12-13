@@ -3079,9 +3079,124 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ strategy_id: strategyId, code, name: meta?.name ?? '', description: meta?.description ?? '' }),
     }),
+
+  researchPipelines: (limit = 100) =>
+    request<{
+      pipelines: ResearchPipelineSummary[]
+      mode: string
+      live_enabled: boolean
+      market_label: string
+    }>(`/api/research/pipelines?limit=${limit}`),
+  researchPipeline: (id: string) =>
+    request<ResearchPipelineDetail>(`/api/research/pipelines/${encodeURIComponent(id)}`),
+  researchLifecycle: () => request<ResearchLifecycleResponse>('/api/research/lifecycle'),
 }
 
 // ===== Pipeline =====
+export interface ResearchStep {
+  run_id: string
+  pipeline_run_id: string
+  step: string
+  trade_date: string
+  market: string
+  trigger: string
+  status: string
+  input_snapshot_id?: string
+  params_hash?: string
+  code_version?: string
+  output_hash?: string
+  output_refs?: string[]
+  started_at?: string | null
+  finished_at?: string | null
+  duration_ms?: number
+  error?: string | null
+  mode?: string
+  reuse?: string | null
+  reuse_label?: string | null
+  reused_from?: string | null
+  attempt?: number
+}
+
+export interface ResearchPipelineSummary {
+  pipeline_run_id: string
+  trade_date: string
+  market: string
+  trigger: string
+  mode: string
+  status: string
+  started_at: string | null
+  finished_at: string | null
+  duration_ms: number
+  snapshot_id: string | null
+  report_available: boolean
+  report_ref?: string | null
+  reused: boolean
+  live_enabled: boolean
+  code_version?: string
+}
+
+export interface ResearchSignalSummary {
+  strategy_id: string
+  symbol: string
+  as_of: string
+  snapshot_id: string
+  direction: string
+  score: number | null
+}
+
+export interface ResearchReport {
+  report_id: string
+  pipeline_run_id: string
+  trade_date: string
+  market_label?: string
+  snapshot_id: string
+  mode: string
+  orders: unknown[]
+  signals_count: number
+  signals_by_strategy?: Record<string, number>
+  strategies?: Array<Record<string, unknown>>
+  fee_disclosure?: { note?: string; min_commission?: number | null; transfer_fee_rate?: number | null }
+  metric_thresholds?: { note?: string; min_total_return?: number | null; min_sharpe?: number | null }
+  lot_size_note?: string
+  t_plus_note?: string
+  backtest_scope_note?: string
+}
+
+export interface ResearchPipelineDetail extends ResearchPipelineSummary {
+  steps: ResearchStep[]
+  signals: ResearchSignalSummary[]
+  signals_count: number
+  report: ResearchReport | null
+  orders: unknown[]
+}
+
+export interface ResearchLifecycleItem {
+  strategy_id: string
+  state: string
+  label: string
+  note: string
+  display: string
+  executable: boolean
+  schedulable: boolean
+  updated_at: string | null
+  last_run_id: string | null
+  report_ref: string | null
+  evidence?: {
+    backtest_completed?: boolean
+    has_oos?: boolean
+    report_archived?: boolean
+  } | null
+}
+
+export interface ResearchLifecycleResponse {
+  strategies: ResearchLifecycleItem[]
+  default_state: string
+  default_label: string
+  metric_thresholds?: { note?: string; min_total_return?: number | null; min_sharpe?: number | null }
+  live_enabled: boolean
+  executable: boolean
+}
+
 export interface PipelineJob {
   id: string
   status: 'pending' | 'running' | 'succeeded' | 'failed'
